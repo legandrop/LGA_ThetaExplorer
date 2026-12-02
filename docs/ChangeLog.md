@@ -1,6 +1,8 @@
 # ChangeLog — LGA Theta Explorer
 
 v1.03:
+- Bump: el bump confirma un salto a la mayor siguiente salvo desde la .90, Supr y las flechas ya no cuentan como "si" en sus preguntas, y en la Mac el wrapper prueba tambien los runtimes propios de cada app. Copia sin cambios de la pieza de la Base.
+- [ Bump - Arreglos de la pieza de la Base ]
 - Bump: pasa a la pieza canonica de `LGA_Base_QT_C_Py`, la misma de las otras apps con publicacion manual. `tools/bump_version.ps1` y la logica propia de los wrappers se reemplazan por `tools/bump_version.py` y dos wrappers identicos a los de la Base; lo propio de esta app queda en `tools/bump_version.json`. Corre con el Python embebido de `../LGA_FileManagerS3` (la app no depende de Python). `--check` tambien exige la seccion de la version en el WhatsNew, y los flags y preguntas son los mismos en todas las apps.
 - [ Bump - Pasa al bump canonico de la Base ]
 - Version - dos decimales desde la 1.03 y el bump ofrece recompilar. La regla de la Base pasa toda app con bump manual a `X.YY`; la version en desarrollo era la 1.027 y pasa a ser la 1.03. `bump_version.sh` / `tools/bump_version.ps1` exigen dos decimales en el changelog, aceptan la publicada de tres (1.026) y comparan con el minor rellenado a tres cifras (1.03 = 1.030); `build_installer.ps1` leia y comparaba con `[version]`, que daba 1.03 < 1.026. Despues del push el bump pregunta con una tecla si recompilar la build de desarrollo (`compilar.bat --no-run` / `./compilar.sh --no-run`): el numero nuevo entra al binario recien al compilar. Si la compilacion falla no se sigue a publicar. Flags `--rebuild` / `--no-rebuild`; los menus de publicar pasan `--no-rebuild`. `git fetch` y `push` reintentan 3 veces cada 5 s y `bump_version.bat` usa `shift /1`.
