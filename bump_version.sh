@@ -3,22 +3,26 @@
 # nunca se corre solo ni en cada cambio.
 #
 # Los dos numeros significan cosas distintas:
-#   - CMakeLists.txt (project(ThetaExplorer VERSION x.yyy ...)): la ultima version PUBLICADA.
-#   - El primer "vX.YYY:" de docs/ChangeLog.md: la version EN DESARROLLO, donde se juntan las
+#   - CMakeLists.txt (project(ThetaExplorer VERSION x.yy ...)): la ultima version PUBLICADA.
+#   - El primer "vX.YY:" de docs/ChangeLog.md: la version EN DESARROLLO, donde se juntan las
 #     entradas hasta el proximo release. Que el changelog vaya adelante es el estado normal.
 # El bump sube CMakeLists.txt a la version del changelog. Es UNO solo para Windows y macOS: las
 # dos plataformas publican en el mismo release v<version>, en cualquier orden.
 #
-# Misma logica que tools/bump_version.ps1 (el de Windows), en sh y sin Python. La version va de
-# a milesimos (1.026, 1.027...): con otro formato el script falla.
+# Misma logica que tools/bump_version.ps1 (el de Windows), en sh y sin Python. La version va de a
+# centesimos (1.03, 1.04...) desde la 1.03; la publicada puede ser todavia de milesimos (1.026). Se
+# compara con el minor rellenado a la derecha a tres cifras (1.03 = 1.030 > 1.026).
 #
-# Uso: ./bump_version.sh [--check] [--commit|--no-commit] [--publish|--no-publish]
-#   (sin flags)   Sube la version y pregunta si commitear y pushear, y despues si publicar
+# Uso: ./bump_version.sh [--check] [--commit|--no-commit] [--rebuild|--no-rebuild] [--publish|--no-publish]
+#   (sin flags)   Sube la version y pregunta si commitear y pushear, si recompilar y si publicar
 #   --check       No escribe nada: sale 0 si CMakeLists.txt y el changelog dicen lo mismo y el
 #                 bump esta commiteado (listo para publicar), 1 si no. Lo usan deploy.sh e
 #                 instalador.bat antes de publicar.
 #   --commit      Commitea y pushea el bump sin preguntar
-#   --no-commit   Deja el bump sin commitear y no pregunta (tampoco ofrece publicar)
+#   --no-commit   Deja el bump sin commitear y no pregunta (tampoco ofrece recompilar ni publicar)
+#   --rebuild     Despues del push recompila la build de desarrollo (./compilar.sh --no-run) sin
+#                 preguntar; si falla, no se publica
+#   --no-rebuild  No recompila ni pregunta
 #   --publish     Despues del push publica sin preguntar: ./deploy.sh --zip --dmg --publish
 #   --no-publish  No publica ni pregunta
 # Sin terminal, toda pregunta se contesta que no.
@@ -31,20 +35,35 @@ EXPECTED_EMAIL="176236735+legandrop@users.noreply.github.com"
 
 CHECK=false
 COMMIT_MODE=ask
+REBUILD_MODE=ask
 PUBLISH_MODE=ask
 for arg in "$@"; do
     case "$arg" in
         --check) CHECK=true ;;
         --commit) COMMIT_MODE=yes ;;
         --no-commit) COMMIT_MODE=no ;;
+        --rebuild) REBUILD_MODE=yes ;;
+        --no-rebuild) REBUILD_MODE=no ;;
         --publish) PUBLISH_MODE=yes ;;
         --no-publish) PUBLISH_MODE=no ;;
-        -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "[bump_version] ERROR: flag desconocido: $arg"; exit 2 ;;
     esac
 done
 
 fail() { echo "[bump_version] ERROR: $*"; exit 1; }
+
+# Red: 3 reintentos cada 5 s (el firewall de la PC bloquea el primer intento de cada programa nuevo).
+git_net() {
+    i=1
+    while :; do
+        git -C "$ROOT" "$@" && return 0
+        [ "$i" -ge 4 ] && return 1
+        echo "[bump_version] git $1 fallo (intento $i de 4); reintento en 5 s"
+        sleep 5
+        i=$((i + 1))
+    done
+}
 
 # Pregunta Y/N con una sola tecla, como `choice /C YN` en Windows. Sin terminal contesta que no.
 STTY_SAVED=""
@@ -77,11 +96,15 @@ CL_VERSION=$(grep -m1 -E '^v[0-9]+\.[0-9]+[[:space:]]*:' "$CHANGELOG" | sed -E '
 CM_VERSION=$(grep -m1 -E 'project\([[:space:]]*ThetaExplorer[[:space:]]+VERSION' "$CMAKE" \
     | sed -E 's/.*VERSION[[:space:]]+([0-9]+\.[0-9]+).*/\1/')
 
-for v in "$CL_VERSION" "$CM_VERSION"; do
-    echo "$v" | grep -qE '^[0-9]+\.[0-9]{3}$' \
-        || fail "la version '$v' no tiene tres decimales (se numera 1.026, 1.027...)"
-done
-key() { echo "$1" | awk -F. '{ print $1 * 1000 + $2 }'; }
+# La version nueva (changelog) va con dos decimales; la publicada acepta tambien los tres de antes,
+# porque la primera de dos decimales (1.03) sale encima de la ultima de milesimos (1.026).
+echo "$CL_VERSION" | grep -qE '^[0-9]+\.[0-9]{2}$' \
+    || fail "la version del changelog '$CL_VERSION' no tiene dos decimales: desde la 1.03 se numera 1.03, 1.04... (renombrar el encabezado v$CL_VERSION: de docs/ChangeLog.md)"
+echo "$CM_VERSION" | grep -qE '^[0-9]+\.[0-9]{2,3}$' \
+    || fail "la version de CMakeLists.txt '$CM_VERSION' no tiene dos ni tres decimales. Revisarla a mano."
+# El minor se rellena A LA DERECHA hasta tres cifras, como LgaVersionCompare: 1.03 vale 1.030. Nunca
+# comparar las partes como enteros crudos (1.03 daria minor 3 < 26).
+key() { echo "$1" | awk -F. '{ m = $2; while (length(m) < 3) m = m "0"; print $1 * 1000 + m }'; }
 
 echo "[bump_version] Publicada (CMakeLists.txt): $CM_VERSION | En desarrollo (changelog): $CL_VERSION"
 
@@ -106,7 +129,7 @@ fi
 if [ "$COMMIT_MODE" != "no" ]; then
     branch=$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)
     [ "$branch" = "main" ] || fail "la rama es '$branch': el bump se hace en main."
-    git -C "$ROOT" fetch -q origin main || fail "no se pudo leer origin/main."
+    git_net fetch -q origin main || fail "no se pudo leer origin/main."
     git -C "$ROOT" merge-base --is-ancestor origin/main HEAD \
         || fail "main esta atras de origin/main: hacer git pull antes del bump."
     git -C "$ROOT" diff --quiet HEAD -- docs/ChangeLog.md \
@@ -125,7 +148,8 @@ if [ "$CL_VERSION" = "$CM_VERSION" ]; then
     echo "[bump_version] CMakeLists.txt ya esta en $CM_VERSION: no hay version nueva que subir."
     echo "               Para un release nuevo, el changelog tiene que abrir v<siguiente>: con sus entradas."
 else
-    NEXT=$(echo "$CM_VERSION" | awk -F. '{ n = $1 * 1000 + $2 + 1; printf "%d.%03d", int(n / 1000), n % 1000 }')
+    # El centesimo siguiente: 1.03 -> 1.04, y desde una de milesimos 1.026 -> 1.03.
+    NEXT=$(key "$CM_VERSION" | awk '{ n = int($1 / 1000) * 100 + int(($1 % 1000) / 10) + 1; printf "%d.%02d", int(n / 100), n % 100 }')
     if [ "$CL_VERSION" != "$NEXT" ]; then
         echo "[bump_version] AVISO: el changelog salta de $CM_VERSION a $CL_VERSION (lo esperable era $NEXT)."
         ask "Subir igual a $CL_VERSION" || fail "bump cancelado."
@@ -156,10 +180,26 @@ if [ -n "$(git status --porcelain -- CMakeLists.txt)" ]; then
     git add -- CMakeLists.txt
     git commit -q -m "Version - Bump a v$VERSION" -- CMakeLists.txt || fail "fallo el commit; los cambios quedan stageados."
     git --no-pager log -1 --format='[bump_version] Commit %h: %s'
-    git push -q origin main || fail "fallo el push; el commit queda local. Revisar credenciales y reintentar a mano."
+    git_net push -q origin main || fail "fallo el push; el commit queda local. Revisar credenciales y reintentar a mano."
     echo "[bump_version] Pusheado."
 else
     echo "[bump_version] No hay cambios de version para commitear."
+fi
+
+# ---- Recompilar la build de desarrollo: el numero sale de la macro THETAEXPLORER_VERSION, que entra
+# al binario recien al compilar; sin esto la app de desarrollo sigue con el numero viejo y avisa que no
+# esta en la ultima version. --no-run siempre: sin el, compilar.sh abre la app en medio del bump. Hereda
+# esta terminal (se ve el progreso). Si falla, no se publica.
+if [ "$REBUILD_MODE" != "no" ]; then
+    if [ "$(uname -s)" != "Darwin" ]; then
+        echo "[bump_version] Recompilar desde aca no aplica: en Windows es bump_version.bat (compilar.bat --no-run)."
+    elif [ "$REBUILD_MODE" = "yes" ] || ask "Recompilar la build de desarrollo (./compilar.sh --no-run)"; then
+        echo "[bump_version] Compilando la build de desarrollo..."
+        "$ROOT/compilar.sh" --no-run \
+            || fail "la compilacion de la build de desarrollo fallo: no se sigue a la publicacion."
+    else
+        echo "[bump_version] Recompilacion omitida. Para hacerla despues: ./compilar.sh --no-run"
+    fi
 fi
 
 # ---- Publicar: el release v<version> es uno solo para las dos plataformas. Desde la Mac se suben los

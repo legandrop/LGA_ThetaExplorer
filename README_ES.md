@@ -67,7 +67,7 @@ En macOS:
 2. Abrilo y arrastrá **LGA ThetaExplorer** a **Applications**.
 3. Abrí la app desde Applications.
 
-Desde la v1.027 la app viene firmada y notarizada por Apple: la primera vez macOS
+Desde la v1.03 la app viene firmada y notarizada por Apple: la primera vez macOS
 pregunta si querés abrir una app bajada de internet, y se contesta Abrir.
 
 Las versiones hasta la v1.026 no están notarizadas. Si macOS dice que una de ellas no se

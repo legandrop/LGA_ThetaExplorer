@@ -4,22 +4,30 @@
     nunca se corre solo ni en cada cambio.
 .DESCRIPTION
     Los dos numeros significan cosas distintas:
-      - CMakeLists.txt (project(ThetaExplorer VERSION x.yyy ...)): la ultima version PUBLICADA.
-      - El primer "vX.YYY:" de docs/ChangeLog.md: la version EN DESARROLLO, donde se juntan las
+      - CMakeLists.txt (project(ThetaExplorer VERSION x.yy ...)): la ultima version PUBLICADA.
+      - El primer "vX.YY:" de docs/ChangeLog.md: la version EN DESARROLLO, donde se juntan las
         entradas hasta el proximo release. Que el changelog vaya adelante es el estado normal.
     El bump sube CMakeLists.txt a la version del changelog. Es UNO solo para Windows y macOS: las dos
-    plataformas publican en el mismo release v<version>, en cualquier orden.
+    plataformas publican en el mismo release v<version>, en cualquier orden. Despues del push ofrece
+    recompilar la build de desarrollo (compilar.bat --no-run): el numero nuevo entra al binario recien
+    al compilar, y sin eso la app de desarrollo avisa que no esta en la ultima version.
 
-    Misma logica que bump_version.sh (el de macOS), sin Python. La version va de a milesimos (1.026,
-    1.027...): con otro formato el script falla. Sin consola interactiva, toda pregunta se contesta
-    que no.
+    Misma logica que bump_version.sh (el de macOS), sin Python. La version va de a centesimos (1.03,
+    1.04...) desde la 1.03; la publicada puede ser todavia de milesimos (1.026). Se compara con el
+    minor rellenado a la derecha a tres cifras (1.03 = 1.030 > 1.026), como LgaVersionCompare. Con
+    otro formato el script falla. Sin consola interactiva, toda pregunta se contesta que no.
 .PARAMETER Check
     No escribe nada: sale 0 si CMakeLists.txt y el changelog dicen lo mismo y el bump esta commiteado
     (listo para publicar), 1 si no. Lo usan instalador.bat y deploy.sh antes de publicar.
 .PARAMETER Commit
     Commitea y pushea el bump sin preguntar.
 .PARAMETER NoCommit
-    Deja el bump sin commitear y no pregunta (tampoco ofrece publicar).
+    Deja el bump sin commitear y no pregunta (tampoco ofrece recompilar ni publicar).
+.PARAMETER Rebuild
+    Despues del push recompila la build de desarrollo (compilar.bat --no-run) sin preguntar. Si la
+    compilacion falla, no se sigue a la publicacion.
+.PARAMETER NoRebuild
+    No recompila ni pregunta.
 .PARAMETER Publish
     Despues del push corre instalador.bat --publish sin preguntar (instalador y release de Windows).
 .PARAMETER NoPublish
@@ -29,6 +37,8 @@ param(
     [switch]$Check,
     [switch]$Commit,
     [switch]$NoCommit,
+    [switch]$Rebuild,
+    [switch]$NoRebuild,
     [switch]$Publish,
     [switch]$NoPublish
 )
@@ -44,11 +54,14 @@ $headerPattern = '(?m)^v([0-9]+\.[0-9]+)\s*:'
 $cmakePattern = 'project\(\s*ThetaExplorer\s+VERSION\s+([0-9]+\.[0-9]+)'
 
 $commitMode = if ($NoCommit) { 'no' } elseif ($Commit) { 'yes' } else { 'ask' }
+$rebuildMode = if ($NoRebuild) { 'no' } elseif ($Rebuild) { 'yes' } else { 'ask' }
 $publishMode = if ($NoPublish) { 'no' } elseif ($Publish) { 'yes' } else { 'ask' }
 
+# El minor se rellena A LA DERECHA hasta tres cifras, como LgaVersionCompare: 1.03 vale 1.030 y queda
+# por encima de 1.026. Nunca comparar las partes como enteros crudos (1.03 daria minor 3 < 26).
 function Get-Key([string]$version) {
     $parts = $version.Split('.')
-    return [int]$parts[0] * 1000 + [int]$parts[1]
+    return [int]$parts[0] * 1000 + [int]$parts[1].PadRight(3, '0')
 }
 
 # Pregunta Y/N con una sola tecla, como `choice /C YN`. Sin consola interactiva contesta que no.
@@ -75,21 +88,34 @@ function Invoke-Git {
     return $out
 }
 
+# Red: 3 reintentos cada 5 s (el firewall de la PC bloquea el primer intento de cada programa nuevo).
+function Invoke-GitNet {
+    for ($i = 1; $i -le 4; $i++) {
+        $out = Invoke-Git @args
+        if ($gitExit -eq 0) { return $out }
+        if ($i -lt 4) { Write-Host "[bump_version] git $($args[0]) fallo (intento $i de 4); reintento en 5 s"; Start-Sleep -Seconds 5 }
+    }
+    return $out
+}
+
 try {
     $changelog = [IO.File]::ReadAllText($changelogPath, $utf8)
     $cmake = [IO.File]::ReadAllText($cmakePath, $utf8)
 
     $m = [regex]::Match($changelog, $headerPattern)
-    if (-not $m.Success) { throw 'No se encontro un encabezado "vX.YYY:" en docs/ChangeLog.md' }
+    if (-not $m.Success) { throw 'No se encontro un encabezado "vX.YY:" en docs/ChangeLog.md' }
     $changelogVersion = $m.Groups[1].Value
     $m = [regex]::Match($cmake, $cmakePattern)
-    if (-not $m.Success) { throw 'No se encontro project(ThetaExplorer VERSION x.yyy) en CMakeLists.txt' }
+    if (-not $m.Success) { throw 'No se encontro project(ThetaExplorer VERSION x.yy) en CMakeLists.txt' }
     $cmakeVersion = $m.Groups[1].Value
 
-    foreach ($v in @($changelogVersion, $cmakeVersion)) {
-        if ($v -notmatch '^[0-9]+\.[0-9]{3}$') {
-            throw "La version '$v' no tiene tres decimales (se numera 1.026, 1.027...)"
-        }
+    # La version nueva (changelog) va con dos decimales; la publicada acepta tambien los tres de antes,
+    # porque la primera de dos decimales (1.03) sale encima de la ultima de milesimos (1.026).
+    if ($changelogVersion -notmatch '^[0-9]+\.[0-9]{2}$') {
+        throw "La version del changelog '$changelogVersion' no tiene dos decimales: desde la 1.03 se numera 1.03, 1.04... (renombrar el encabezado v${changelogVersion}: de docs/ChangeLog.md)"
+    }
+    if ($cmakeVersion -notmatch '^[0-9]+\.[0-9]{2,3}$') {
+        throw "La version de CMakeLists.txt '$cmakeVersion' no tiene dos ni tres decimales. Revisarla a mano."
     }
     Write-Host "[bump_version] Publicada (CMakeLists.txt): $cmakeVersion | En desarrollo (changelog): $changelogVersion"
 
@@ -115,7 +141,7 @@ try {
     if ($commitMode -ne 'no') {
         $branch = (Invoke-Git rev-parse --abbrev-ref HEAD | Out-String).Trim()
         if ($branch -ne 'main') { throw "La rama es '$branch': el bump se hace en main." }
-        $out = Invoke-Git fetch -q origin main
+        $out = Invoke-GitNet fetch -q origin main
         if ($gitExit -ne 0) { throw "No se pudo leer origin/main. $out" }
         $null = Invoke-Git merge-base --is-ancestor origin/main HEAD
         if ($gitExit -ne 0) { throw 'main esta atras de origin/main: hacer git pull antes del bump.' }
@@ -137,9 +163,10 @@ try {
         Write-Host '               Para un release nuevo, el changelog tiene que abrir v<siguiente>: con sus entradas.'
     }
     else {
-        $parts = $cmakeVersion.Split('.')
-        $n = [int]$parts[0] * 1000 + [int]$parts[1] + 1
-        $next = '{0}.{1:D3}' -f [int][math]::Floor($n / 1000), ($n % 1000)
+        # El centesimo siguiente: 1.03 -> 1.04, y desde una de milesimos 1.026 -> 1.03.
+        $k = Get-Key $cmakeVersion
+        $n = [int][math]::Floor($k / 1000) * 100 + [int][math]::Floor(($k % 1000) / 10) + 1
+        $next = '{0}.{1:D2}' -f [int][math]::Floor($n / 100), ($n % 100)
         if ($changelogVersion -ne $next) {
             Write-Host "[bump_version] AVISO: el changelog salta de $cmakeVersion a $changelogVersion (lo esperable era $next)."
             if (-not (Ask "Subir igual a $changelogVersion")) { throw 'Bump cancelado.' }
@@ -171,12 +198,31 @@ try {
         $out = Invoke-Git commit -q -m "Version - Bump a v$version" -- CMakeLists.txt
         if ($gitExit -ne 0) { throw "Fallo el commit; los cambios quedan stageados. $out" }
         Write-Host (Invoke-Git log -1 '--format=[bump_version] Commit %h: %s')
-        $out = Invoke-Git push -q origin main
+        $out = Invoke-GitNet push -q origin main
         if ($gitExit -ne 0) { throw "Fallo el push; el commit queda local. Revisar credenciales y reintentar a mano. $out" }
         Write-Host '[bump_version] Pusheado.'
     }
     else {
         Write-Host '[bump_version] No hay cambios de version para commitear.'
+    }
+
+    # ---- Recompilar la build de desarrollo: el numero sale de la macro THETAEXPLORER_VERSION, que entra
+    # al binario recien al compilar; sin esto la app de desarrollo sigue con el numero viejo y avisa que
+    # no esta en la ultima version. --no-run siempre: sin el, compilar.bat abre la app en medio del bump.
+    # Hereda esta consola (la compilacion es larga y se ve el progreso). Si falla, no se publica.
+    if ($rebuildMode -ne 'no') {
+        if ($rebuildMode -eq 'yes' -or (Ask 'Recompilar la build de desarrollo (compilar.bat --no-run)')) {
+            Write-Host '[bump_version] Compilando la build de desarrollo...'
+            & (Join-Path $root 'compilar.bat') --no-run
+            $code = $LASTEXITCODE
+            if ($code -ne 0) {
+                Write-Host "[bump_version] ERROR: la compilacion de la build de desarrollo termino con codigo ${code}: no se sigue a la publicacion."
+                exit 1
+            }
+        }
+        else {
+            Write-Host '[bump_version] Recompilacion omitida. Para hacerla despues: compilar.bat --no-run'
+        }
     }
 
     # ---- Publicar: el release v<version> es uno solo para las dos plataformas. Desde Windows lo arma

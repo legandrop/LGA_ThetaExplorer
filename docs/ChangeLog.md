@@ -1,6 +1,9 @@
 # ChangeLog — LGA Theta Explorer
 
-v1.027:
+v1.03:
+- Version - dos decimales desde la 1.03 y el bump ofrece recompilar. La regla de la Base pasa toda app con bump manual a `X.YY`; la version en desarrollo era la 1.027 y pasa a ser la 1.03. `bump_version.sh` / `tools/bump_version.ps1` exigen dos decimales en el changelog, aceptan la publicada de tres (1.026) y comparan con el minor rellenado a tres cifras (1.03 = 1.030); `build_installer.ps1` leia y comparaba con `[version]`, que daba 1.03 < 1.026. Despues del push el bump pregunta con una tecla si recompilar la build de desarrollo (`compilar.bat --no-run` / `./compilar.sh --no-run`): el numero nuevo entra al binario recien al compilar. Si la compilacion falla no se sigue a publicar. Flags `--rebuild` / `--no-rebuild`; los menus de publicar pasan `--no-rebuild`. `git fetch` y `push` reintentan 3 veces cada 5 s y `bump_version.bat` usa `shift /1`.
+- [ Version - Dos decimales desde la 1.03 y el bump ofrece recompilar ]
+
 - El chequeo de los helpers de instalacion usa `std::unique_ptr` en vez de `QScopedPointer::take()`, deprecado en Qt 6: compila sin avisos y se comporta igual.
 - [ Build - Sin aviso de QScopedPointer::take ]
 

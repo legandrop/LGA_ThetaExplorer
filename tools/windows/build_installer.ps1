@@ -25,9 +25,16 @@ function File-Sha256([string]$Path) {
     finally { $stream.Dispose(); $algorithm.Dispose() }
 }
 function Read-Version {
-    $match = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'CMakeLists.txt')), 'project\(ThetaExplorer VERSION (\d+\.\d{3})\b')
+    # Dos decimales desde la 1.03; la publicada puede ser todavia de milesimos (1.026).
+    $match = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'CMakeLists.txt')), 'project\(ThetaExplorer VERSION (\d+\.\d{2,3})\b')
     if (-not $match.Success) { throw 'No se pudo leer la version de CMake' }
     return $match.Groups[1].Value
+}
+# Clave para comparar versiones con el minor rellenado a la derecha a tres cifras, como
+# LgaVersionCompare: 1.03 vale 1.030 y queda por encima de 1.026 ([version] daria 1.3 < 1.26).
+function Version-Key([string]$v) {
+    $parts = $v.Split('.')
+    return [int]$parts[0] * 1000 + [int]$parts[1].PadRight(3, '0')
 }
 # Lo que impide publicar cualquier version. Solo lee y no corta: HEAD en origin, el tag y el
 # release dependen de la version que se termine publicando y los mira Publication-Preflight.
@@ -114,9 +121,9 @@ try {
     $key = '2'
     if ($Publish) { $key = '1' }
     elseif (-not $LocalOnly -and -not $StageOnly -and -not $NoRun) {
-        $devMatch = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'docs\ChangeLog.md')), '(?m)^v(\d+\.\d{3})\s*:')
+        $devMatch = [regex]::Match([IO.File]::ReadAllText((Join-Path $root 'docs\ChangeLog.md')), '(?m)^v(\d+\.\d{2,3})\s*:')
         $devVersion = $devMatch.Groups[1].Value
-        $ahead = $devMatch.Success -and ([version]$devVersion -gt [version]$version)
+        $ahead = $devMatch.Success -and ((Version-Key $devVersion) -gt (Version-Key $version))
         $state = Release-State
         try { $blockers = @(Publish-Blockers) } catch { $blockers = @("$_") }
         Write-Host ''
@@ -173,7 +180,9 @@ try {
         if ($key -eq '1' -and $action -eq 'bump') {
             Write-Host ''
             Write-Host "Bump a v$devVersion (commit + push)..."
-            & (Join-Path $root 'tools\bump_version.ps1') -Commit -NoPublish
+            # -NoRebuild: aca se compila despues el Release del instalador; la build de desarrollo no
+            # hace falta para publicar y una pregunta mas en medio del menu solo estorba.
+            & (Join-Path $root 'tools\bump_version.ps1') -Commit -NoRebuild -NoPublish
             if ($LASTEXITCODE -ne 0) {
                 Write-Host 'El bump fallo (ver arriba).'
                 $key = Local-Or-Cancel

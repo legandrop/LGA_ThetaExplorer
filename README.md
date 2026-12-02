@@ -61,7 +61,7 @@ On macOS:
 2. Open it and drag **LGA ThetaExplorer** onto **Applications**.
 3. Open the app from Applications.
 
-From v1.027 on, the app is signed and notarized by Apple: the first time, macOS asks
+From v1.03 on, the app is signed and notarized by Apple: the first time, macOS asks
 whether you want to open an app downloaded from the internet, and you click Open.
 
 Versions up to v1.026 are not notarized. If macOS says one of them can't be opened or

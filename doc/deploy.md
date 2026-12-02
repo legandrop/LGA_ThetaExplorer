@@ -2,8 +2,8 @@
 
 ## Version
 
-`CMakeLists.txt` (`project(ThetaExplorer VERSION x.yyy ...)`) guarda la ultima version
-PUBLICADA; el primer `vX.YYY:` de `docs/ChangeLog.md` es la version EN DESARROLLO, donde se
+`CMakeLists.txt` (`project(ThetaExplorer VERSION x.yy ...)`) guarda la ultima version
+PUBLICADA; el primer `vX.YY:` de `docs/ChangeLog.md` es la version EN DESARROLLO, donde se
 juntan las entradas hasta el proximo release. El numero sube solo con el bump, que corre Lega al
 publicar y vale para Windows y macOS (los dos publican en el mismo release `v<version>`):
 
@@ -13,9 +13,12 @@ publicar y vale para Windows y macOS (los dos publican en el mismo release `v<ve
 
 Verifica que se este en `main`, al dia con origin, con el changelog y `CMakeLists.txt`
 commiteados y con la identidad de `legandrop`; sube `CMakeLists.txt` a la version del changelog
-(un salto mayor que `+0.001` se confirma); commitea solo ese archivo y pushea (lista antes los
-commits locales que salen en el mismo push); y ofrece publicar con `./deploy.sh --zip --dmg
---publish` o `instalador.bat`. `--check` no escribe: sale 0 si `CMakeLists.txt` y el changelog
+(un salto mayor que `+0.01` se confirma); commitea solo ese archivo y pushea (lista antes los
+commits locales que salen en el mismo push); pregunta con una tecla si recompilar la build de
+desarrollo (`compilar.bat --no-run` / `./compilar.sh --no-run`: el numero nuevo entra al binario
+recien al compilar; si falla, no se sigue a publicar; `--rebuild` / `--no-rebuild` no preguntan);
+y ofrece publicar con `./deploy.sh --zip --dmg --publish` o `instalador.bat`. `--check` no escribe:
+sale 0 si `CMakeLists.txt` y el changelog
 coinciden y el bump esta commiteado. `deploy.sh` e `instalador.bat` lo usan antes de publicar y
 con terminal preguntan siempre si publicar; con `--publish`, sin bump cortan. En la Mac la
 pregunta la hace `publish_release.sh --decide` (ver el paso 1 abajo); en Windows, el menu de
@@ -49,7 +52,7 @@ Enter (`choice`; una tecla que no es opcion no hace nada):
 
 - `1` segun el estado: publicar `v<version>` como release nuevo; sumar el setup al release que
   ya creo la Mac; o, si el changelog va adelante, el bump a esa version
-  (`tools/bump_version.ps1 -Commit -NoPublish`: commit + push) y publicarla.
+  (`tools/bump_version.ps1 -Commit -NoRebuild -NoPublish`: commit + push) y publicarla.
 - `2` instalador local, sin subir nada. `3` cancelar, sin compilar.
 
 Si algo impide publicar (gh sin login `legandrop`, identidad o remoto, rama distinta de `main`,
