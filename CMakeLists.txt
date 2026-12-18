@@ -1,4 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
+# SDK de macOS sin version (MacOSX.sdk) y autorreparacion de una cache con un SDK que ya no existe.
+# Copia identica de LGA_Base_QT_C_Py (docs/Doc_SDK_Mac_Xcode.md de la Base).
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/LgaMacSdk.cmake")
 project(ThetaExplorer VERSION 1.026 LANGUAGES CXX)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -9,15 +12,8 @@ if(APPLE)
     set(CMAKE_OBJCXX_STANDARD 17)
     set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum OS X deployment version")
-    execute_process(
-        COMMAND xcrun --show-sdk-path
-        OUTPUT_VARIABLE MACOS_SDK_PATH
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-    )
-    if(MACOS_SDK_PATH)
-        set(CMAKE_OSX_SYSROOT "${MACOS_SDK_PATH}" CACHE PATH "macOS SDK path")
-        message(STATUS "macOS SDK path: ${MACOS_SDK_PATH}")
-    endif()
+    # El SDK (CMAKE_OSX_SYSROOT) lo fija cmake/LgaMacSdk.cmake antes de project(), sin version:
+    # `xcrun --show-sdk-path` daba la ruta versionada, que desaparece con el proximo Xcode.
     # Universal en Apple Silicon (corre nativo; con Rosetta macOS avisa que la app Intel deja
     # de funcionar en una version futura). Mismo criterio que LGA_Base_QT_C_Py.
     if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "arm64")
@@ -28,8 +24,7 @@ if(APPLE)
     set(CMAKE_MACOSX_RPATH ON)
     set(CMAKE_INSTALL_RPATH "@executable_path/../Frameworks")
     set(CMAKE_BUILD_WITH_INSTALL_RPATH ON)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -isysroot ${CMAKE_OSX_SYSROOT}")
-    set(CMAKE_OBJCXX_FLAGS "${CMAKE_OBJCXX_FLAGS} -isysroot ${CMAKE_OSX_SYSROOT}")
+    # Sin -isysroot a mano: con CMAKE_OSX_SYSROOT fijado CMake lo pasa solo al compilar y enlazar.
 endif()
 
 # Debug por defecto; deploy.sh compila Release en build-release/ (compilar.sh --release).

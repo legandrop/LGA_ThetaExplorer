@@ -1,6 +1,8 @@
 # ChangeLog — LGA Theta Explorer
 
 v1.03:
+- Mac - el build usa el SDK de macOS sin version (`MacOSX.sdk`) y se repara solo despues de actualizar Xcode. `CMakeLists.txt` guardaba en la cache la ruta versionada de `xcrun --show-sdk-path` (`MacOSX27.2.sdk`), que desaparece con cada Xcode nuevo, y agregaba `-isysroot` a mano. Ahora incluye `cmake/LgaMacSdk.cmake` antes de `project()` (fija `MacOSX.sdk` y desecha de la cache lo que apunta a un SDK inexistente) y ya no suma `-isysroot`: CMake lo pasa solo. El guard de `compilar.sh`, que borraba el build entero, se reemplaza por `tools/macos/lga_mac_sdk.sh`, que reconfigura el arbol sin borrar nada. Las dos piezas son copia identica de `LGA_Base_QT_C_Py` (`docs/Doc_SDK_Mac_Xcode.md` de la Base).
+- [ Mac - SDK sin version y autorreparacion de la cache ]
 - Bump: el bump confirma un salto a la mayor siguiente salvo desde la .90, Supr y las flechas ya no cuentan como "si" en sus preguntas, y en la Mac el wrapper prueba tambien los runtimes propios de cada app. Copia sin cambios de la pieza de la Base.
 - [ Bump - Arreglos de la pieza de la Base ]
 - Bump: pasa a la pieza canonica de `LGA_Base_QT_C_Py`, la misma de las otras apps con publicacion manual. `tools/bump_version.ps1` y la logica propia de los wrappers se reemplazan por `tools/bump_version.py` y dos wrappers identicos a los de la Base; lo propio de esta app queda en `tools/bump_version.json`. Corre con el Python embebido de `../LGA_FileManagerS3` (la app no depende de Python). `--check` tambien exige la seccion de la version en el WhatsNew, y los flags y preguntas son los mismos en todas las apps.

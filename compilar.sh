@@ -125,19 +125,12 @@ if [ "$RELEASE" = "false" ]; then
     sleep 0.3
 fi
 
-# Guard contra cache viejo de SDK: si el CMakeCache apunta a un CMAKE_OSX_SYSROOT
-# (MacOSXNN.sdk) que ya no existe (tipico tras un update de Xcode que cambia la version
-# del SDK), CMake seguiria pasando un -isysroot inexistente y el build falla con
-# "'type_traits' file not found". En ese caso limpiamos el build para reconfigurar solo.
-if [ -f "$BUILD_DIR/CMakeCache.txt" ]; then
-    CACHED_SDK="$(awk -F= '/^CMAKE_OSX_SYSROOT/{print $2}' "$BUILD_DIR/CMakeCache.txt")"
-    if [ -n "$CACHED_SDK" ] && [ ! -d "$CACHED_SDK" ]; then
-        echo "SDK cacheado no existe ($CACHED_SDK); limpiando build para reconfigurar..."
-        rm -rf "$BUILD_DIR"
-    fi
-fi
-
 mkdir -p "$BUILD_DIR"
+# Guard contra cache viejo de SDK: un Xcode nuevo borra el MacOSXNN.sdk versionado que quedo en
+# la cache y el build falla con "'type_traits' file not found". En vez de borrar el build, se
+# reconfigura (con sus sub-builds) con el MacOSX.sdk sin version; si la cache ya esta bien no hace
+# nada. Pieza copiada de LGA_Base_QT_C_Py (docs/Doc_SDK_Mac_Xcode.md de la Base).
+"$PWD/tools/macos/lga_mac_sdk.sh" "$PWD/$BUILD_DIR" || { echo "Error reparando el SDK de macOS en $BUILD_DIR/"; exit 1; }
 cd "$BUILD_DIR" || exit 1
 
 # El requerimiento de -framework AGL de Qt6 (via WrapOpenGL::WrapOpenGL) se
