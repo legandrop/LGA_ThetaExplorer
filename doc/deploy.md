@@ -152,8 +152,9 @@ Las renovaciones del certificado ya no lo provocan, porque el requisito depende 
    **Notarizacion** (`tools/macos/notarize.sh`, perfil `LGA-notary` del llavero): si hay
    Developer ID y se arma el ZIP o el DMG, primero se notariza y abrocha el `.app` (el ticket
    viaja dentro del ZIP del updater y del DMG); despues se firma y notariza el DMG. Se apaga con
-   `--no-notarize` o `LGA_NOTARIZE=0`. Un rechazo de Apple corta un `--publish`; en un build
-   local solo avisa. Detalle: `../LGA_Base_QT_C_Py/docs/Doc_Firma_Apple.md`.
+   `--no-notarize` o `LGA_NOTARIZE=0`. Si Apple no notariza (rechazo, envio cortado, sin red), un
+   `--publish` corta; un build local instala la app igual, termina con codigo 1 y nombra los archivos
+   que quedaron sin notarizar. Detalle: `../LGA_Base_QT_C_Py/docs/Doc_Firma_Apple.md`.
 5. **ZIP** (`LGA_ThetaExplorer_Mac_v<version>.zip`): con `ditto`, nunca `zip` (resuelve
    los symlinks de los frameworks de Qt y rompe la firma). Se descomprime y se verifica que
    conserve symlinks y que la firma valide.

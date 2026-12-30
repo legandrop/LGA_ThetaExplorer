@@ -1,6 +1,9 @@
 # ChangeLog — LGA Theta Explorer
 
 v1.03:
+- Mac - un envio a Apple que se cortaba dejaba un DMG sin notarizar, con un aviso perdido en el log y codigo 0. `notarize.sh` tomaba un mensaje de error como id del envio: no reintentaba y decia que Apple lo habia rechazado. Ahora reenvia lo que se corto y, si Apple ya lo recibio, vuelve a esperar ese envio. `deploy.sh` instala la app igual, pero termina con error y nombra los archivos sin notarizar; al publicar, corta. `release.conf` exige la notarizacion. Piezas de la Base (v0.201), probadas con un `notarytool` de mentira; falta verlo con un envio real.
+- [ Mac - Un paquete que Apple no notarizo termina con error ]
+
 - Mac - el build usa el SDK de macOS sin version (`MacOSX.sdk`) y se repara solo despues de actualizar Xcode. `CMakeLists.txt` guardaba en la cache la ruta versionada de `xcrun --show-sdk-path` (`MacOSX27.2.sdk`), que desaparece con cada Xcode nuevo, y agregaba `-isysroot` a mano. Ahora incluye `cmake/LgaMacSdk.cmake` antes de `project()` (fija `MacOSX.sdk` y desecha de la cache lo que apunta a un SDK inexistente) y ya no suma `-isysroot`: CMake lo pasa solo. El guard de `compilar.sh`, que borraba el build entero, se reemplaza por `tools/macos/lga_mac_sdk.sh`, que reconfigura el arbol sin borrar nada. Las dos piezas son copia identica de `LGA_Base_QT_C_Py` (`docs/Doc_SDK_Mac_Xcode.md` de la Base).
 - [ Mac - SDK sin version y autorreparacion de la cache ]
 - Bump: el bump confirma un salto a la mayor siguiente salvo desde la .90, Supr y las flechas ya no cuentan como "si" en sus preguntas, y en la Mac el wrapper prueba tambien los runtimes propios de cada app. Copia sin cambios de la pieza de la Base.

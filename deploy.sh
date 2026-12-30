@@ -224,16 +224,17 @@ echo "Bundle listo: $APP_PATH"
 # Notarizacion (tools/macos/notarize.sh, pieza canonica): primero el .app, asi el ticket queda
 # abrochado adentro del ZIP y del DMG; despues el DMG, que es lo que baja el usuario. Sin eso
 # Gatekeeper no deja abrir la app en otra Mac sin el `xattr -cr`.
-# Un rechazo de Apple corta una publicacion; en un build local avisa y sigue.
+# Si Apple no notariza, una publicacion corta aca. Un build local sigue (la app se instala igual) y
+# el script termina con error, nombrando los archivos: un aviso en el medio del log no se ve.
 NOTARIZED=false
+NOTARIZE_FAILED=false
 notarize_or_warn() {  # <ruta>; 0 = notarizado
-    local rc=0
-    bash "./tools/macos/notarize.sh" "$1" || rc=$?
-    [ $rc -eq 0 ] && return 0
-    if [ $rc -eq 1 ] && [ "$PUBLISH" = "true" ]; then
-        echo "ERROR: no se publica un release que Apple rechazo."
+    bash "./tools/macos/notarize.sh" "$1" && return 0
+    if [ "$PUBLISH" = "true" ]; then
+        echo "ERROR: $(basename "$1") quedo sin notarizar (ver arriba): no se publica."
         exit 1
     fi
+    NOTARIZE_FAILED=true
     echo "AVISO: $(basename "$1") sale SIN notarizar: en otra Mac va a pedir el 'xattr -cr'."
     return 1
 }
@@ -293,6 +294,21 @@ fi
 if [[ "$NO_OPEN_FINDER" == "false" && "$INTERACTIVE" == "true" ]]; then
     ask_yes_no "Mostrar deploy/ en Finder?" "N" && open "deploy"
 fi
+
+# Si fallo el .app, salen sin notarizar el ZIP y el DMG; si fallo solo el DMG, el ZIP esta bien.
+if [ "$NOTARIZE_FAILED" = "true" ]; then
+    echo ""
+    echo "ERROR: Apple NO notarizo estos archivos (ver arriba). No mandarlos ni publicarlos:"
+    if [ "$CREATE_ZIP" = "true" ] && [ "$NOTARIZED" = "false" ]; then echo "  deploy/${ZIP_NAME}"; fi
+    if [ "$CREATE_DMG" = "true" ]; then echo "  deploy/${DMG_NAME}"; fi
+    if [ "$NOTARIZED" = "true" ]; then
+        echo "Para reenviar el DMG sin recompilar: bash tools/macos/notarize.sh \"deploy/${DMG_NAME}\""
+    else
+        echo "Hay que repetir el deploy. Para usarla solo en esta Mac: --no-notarize."
+    fi
+    exit 1
+fi
+
 if [[ "$PUBLISH_FAILED" == "true" ]]; then
     echo "ERROR: la publicacion del release $TAG fallo (ver arriba)."
     [[ "$INSTALL_APP" == "true" ]] && echo "       La app quedo instalada igual."
